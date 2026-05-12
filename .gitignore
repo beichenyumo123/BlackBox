@@ -1,0 +1,54 @@
+# ====== Keil uVision 5 ======
+
+# Project user-specific GUI layout (contains window positions, open files etc.)
+*.uvguix.*
+
+# Build outputs
+Output/
+Listing/
+
+# Object files
+*.o
+*.crf
+*.d
+*.dep
+
+# Target / executable
+*.axf
+*.elf
+*.bin
+*.hex
+
+# Linker
+*.lnp
+*.sct
+*.map
+
+# Listing files
+*.lst
+*.m51
+*.m66
+
+# Build log
+*.build_log.htm
+
+# JLink / ULINK settings
+JLinkLog.txt
+JLinkSettings.ini
+
+# ====== Editor / IDE ======
+*.swp
+*.orig
+*.bak
+*.tmp
+*~
+
+# ====== Visual Studio Code ======
+.vscode/
+
+# ====== macOS ======
+.DS_Store
+
+# ====== Windows ======
+Thumbs.db
+Desktop.ini
