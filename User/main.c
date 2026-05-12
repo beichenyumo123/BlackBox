@@ -1,38 +1,86 @@
 /**
   ******************************************************************************
   * @file    main.c
-  * @author  fire
-  * @version V1.0
-  * @date    2015-xx-xx
-  * @brief   ÓÃ1.8.0°æ±¾¿â½¨µÄ¹¤³ÌÄ£°å
-  ******************************************************************************
-  * @attention
-  *
-  * ÊµÑéÆ½Ì¨:Ò°»ğ  STM32 F407 ¿ª·¢°å 
-  * ÂÛÌ³    :http://www.firebbs.cn
-  * ÌÔ±¦    :https://fire-stm32.taobao.com
-  *
+  * @brief   é»‘åŒ£å­äº‹ä»¶å›æ”¾å™¨ - ä¸»ç¨‹åºï¼ˆçŠ¶æ€æœºè°ƒåº¦ï¼‰
+  * @note    main.c åªåšä¸¤ä»¶äº‹:
+  *          1. å¼€å¤´è°ƒç”¨å„æ¨¡å— Init
+  *          2. while(1) é‡Œè·‘çŠ¶æ€æœº
   ******************************************************************************
   */
-  
+
 #include "stm32f4xx.h"
+#include "core/bsp_blackbox.h"
+#include "led/bsp_led.h"
+#include "key/bsp_key.h"
+#include "tim/bsp_basic_tim.h"
+#include "iwdg/bsp_iwdg.h"
+#include "sensor/bsp_sensor.h"
+#include "sensor/bsp_buzzer.h"
+#include "w25q64/bsp_spi_flash.h"
+#include "oled/bsp_oled.h"
+#include "ec11/bsp_ec11.h"
 
-/**
-  * @brief  Ö÷º¯Êı
-  * @param  ÎŞ
-  * @retval ÎŞ
-  */
-int main(void)
+/* ==================== æ¨¡å—åˆå§‹åŒ– ==================== */
+static void bsp_all_init(void)
 {
-		/* ³ÌĞòÀ´µ½mainº¯ÊıÖ®Ç°£¬Æô¶¯ÎÄ¼ş£ºstatup_stm32f4xx.sÒÑ¾­µ÷ÓÃ
-		* SystemInit()º¯Êı°ÑÏµÍ³Ê±ÖÓ³õÊ¼»¯³É168MHZ
-		* SystemInit()ÔÚsystem_stm32f4xx.cÖĞ¶¨Òå
-		* Èç¹ûÓÃ»§ÏëĞŞ¸ÄÏµÍ³Ê±ÖÓ£¬¿É×ÔĞĞ±àĞ´³ÌĞòĞŞ¸Ä
-		*/
-		  /* add your code here ^_^. */
-  	  while(1);
-
+    LED_GPIO_Config();          /* RGB LED */
+    Key_GPIO_Config();          /* æŒ‰é”®ï¼ˆä¿ç•™åŸæœ‰ï¼‰ */
+    Buzzer_GPIO_Config();       /* æœ‰æºèœ‚é¸£å™¨ */
+    Sensor_InitAll();           /* DHT11 + çƒŸé›¾ ADC/DMA */
+    SPI_Flash_Init();           /* W25Q64 */
+    OLED_Init();                /* OLED å± */
+    EC11_Init();               /* EC11 æ—‹é’®ç¼–ç å™¨æ¨¡å¼ + å¤–éƒ¨ä¸­æ–­ */
+    IWDG_Config();             /* ç‹¬ç«‹çœ‹é—¨ç‹— */
 }
 
-/*********************************************END OF FILE**********************/
+/* ==================== ç³»ç»Ÿæ—¶é—´æˆ³ ==================== */
+static volatile uint32_t g_sys_tick = 0;
 
+void SysTick_Handler(void)
+{
+    g_sys_tick++;
+}
+
+/* ==================== ä¸»å‡½æ•° ==================== */
+int main(void)
+{
+    bsp_all_init();
+
+    while (1)
+    {
+        switch (g_SystemState)
+        {
+        case STATE_NORMAL:
+            /* æ­£å¸¸å·¡æ£€ï¼šè¯»ä¼ æ„Ÿå™¨ -> åˆ·æ–° OLED -> æ£€æŸ¥é˜ˆå€¼ */
+            Sensor_ReadAll();
+            Check_Alarm();
+            OLED_ShowNormal();
+            break;
+
+        case STATE_ALARM:
+            /* æŠ¥è­¦æ€ï¼šèœ‚é¸£å™¨å“ -> è®°å½•äº‹ä»¶åˆ° Flash -> OLED æŠ¥è­¦ç”»é¢ */
+            Buzzer_On();
+            {
+                BlackBoxEvent_t evt;
+                Sensor_FillEvent(&evt);
+                evt.timestamp    = g_sys_tick;
+                evt.trigger_src  = 1;
+                evt.buzzer_status = 1;
+                BlackBox_SaveEvent(&evt);
+            }
+            OLED_ShowAlarm();
+            break;
+
+        case STATE_REPLAY:
+            /* å›æ”¾æ€ï¼šEC11 ç¿»é¡µ -> è¯» Flash -> OLED æ˜¾ç¤ºå†å²è®°å½• */
+            Buzzer_Off();
+            OLED_ShowReplay();
+            break;
+
+        default:
+            break;
+        }
+
+        IWDG_Feed(); /* å–‚ç‹— */
+    }
+}
