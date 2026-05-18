@@ -18,10 +18,10 @@ void Buzzer_GPIO_Config(void)
 
 void Buzzer_On(void)
 {
-    GPIO_ResetBits(BUZZER_PORT, BUZZER_PIN);
+    GPIO_SetBits(BUZZER_PORT, BUZZER_PIN);   /* 高电平触发模块 */
 }
 
 void Buzzer_Off(void)
 {
-    GPIO_SetBits(BUZZER_PORT, BUZZER_PIN);
+    GPIO_ResetBits(BUZZER_PORT, BUZZER_PIN); /* 低电平关闭 */
 }

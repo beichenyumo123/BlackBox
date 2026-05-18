@@ -4,7 +4,7 @@
 #include "stm32f4xx.h"
 
 /* 蜂鸣器引脚定义 —— 请根据实际硬件修改 */
-#define BUZZER_PIN           GPIO_Pin_0
+#define BUZZER_PIN           GPIO_Pin_8
 #define BUZZER_PORT          GPIOB
 #define BUZZER_CLK           RCC_AHB1Periph_GPIOB
 

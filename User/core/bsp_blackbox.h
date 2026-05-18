@@ -13,7 +13,7 @@ typedef enum {
 /* ==================== 黑匣子事件记录结构体 ==================== */
 typedef struct {
     uint32_t timestamp;      /* 时间戳（基本定时器自增模拟秒数） */
-    uint8_t  trigger_src;    /* 触发源: 1=烟雾超标 */
+    uint8_t  trigger_src;    /* 触发源: 1=烟雾, 2=温度, 3=湿度 */
 
     /* 事故瞬间环境数据 */
     float    temp;           /* 峰值温度 (DHT11) */
@@ -25,8 +25,9 @@ typedef struct {
 } BlackBoxEvent_t;
 
 /* ==================== 系统阈值配置 ==================== */
-#define SMOKE_ALARM_THRESHOLD    2000    /* 烟雾 ADC 报警阈值，按实际调试调整 */
-#define TEMP_ALARM_THRESHOLD     50.0f   /* 温度报警阈值 (°C) */
+#define SMOKE_ALARM_THRESHOLD    2000    /* 烟雾 ADC 报警阈值 (12bit ADC: 0~4095) */
+#define TEMP_ALARM_THRESHOLD     35.0f   /* 温度报警阈值 (°C)，DHT11 量程 0~50 */
+#define HUMI_ALARM_THRESHOLD     80.0f   /* 湿度报警阈值 (%RH)，DHT11 量程 20~90 */
 
 /* ==================== W25Q64 存储配置 ==================== */
 #define FLASH_EVENT_START_ADDR   0x000000    /* 事件存储起始扇区 */

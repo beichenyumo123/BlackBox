@@ -1,41 +1,470 @@
+/**
+  ******************************************************************************
+  * @file    bsp_oled.c
+  * @brief   SSD1306 I2C OLED 驱动 (128x64)
+  *          硬件: I2C1, PB6=SCL, PB7=SDA
+  *          字体: 6x8 ASCII (可显 21 字符 × 8 行)
+  ******************************************************************************
+  */
+
 #include "bsp_oled.h"
 #include "w25q64/bsp_spi_flash.h"
+#include "sensor/bsp_sensor.h"
 
-/* 回放模式当前显示的事件索引 */
 static uint32_t g_replay_index = 0;
+
+/* ==================== I2C 底层通信 ==================== */
+
+/**
+  * @brief  向 SSD1306 发送控制/数据流
+  * @param  ctrl: 0x00=命令, 0x40=数据
+  * @param  buf:  数据缓冲区
+  * @param  len:  数据长度
+  */
+static void OLED_Write(uint8_t ctrl, const uint8_t *buf, uint16_t len)
+{
+    /* 等待总线空闲 */
+    while (I2C_GetFlagStatus(OLED_I2C, I2C_FLAG_BUSY));
+
+    I2C_GenerateSTART(OLED_I2C, ENABLE);
+    while (!I2C_CheckEvent(OLED_I2C, I2C_EVENT_MASTER_MODE_SELECT));
+
+    I2C_Send7bitAddress(OLED_I2C, OLED_ADDR, I2C_Direction_Transmitter);
+    while (!I2C_CheckEvent(OLED_I2C, I2C_EVENT_MASTER_TRANSMITTER_MODE_SELECTED));
+
+    I2C_SendData(OLED_I2C, ctrl);
+    while (!I2C_CheckEvent(OLED_I2C, I2C_EVENT_MASTER_BYTE_TRANSMITTED));
+
+    for (uint16_t i = 0; i < len; i++)
+    {
+        I2C_SendData(OLED_I2C, buf[i]);
+        while (!I2C_CheckEvent(OLED_I2C, I2C_EVENT_MASTER_BYTE_TRANSMITTED));
+    }
+
+    I2C_GenerateSTOP(OLED_I2C, ENABLE);
+}
+
+static void OLED_WriteCmd(uint8_t cmd)
+{
+    OLED_Write(0x00, &cmd, 1);
+}
+
+static void OLED_WriteData(const uint8_t *buf, uint16_t len)
+{
+    OLED_Write(0x40, buf, len);
+}
+
+/* ==================== SSD1306 初始化序列 ==================== */
 
 void OLED_Init(void)
 {
-    /* TODO: I2C 初始化 + OLED 初始化序列 */
+    GPIO_InitTypeDef  GPIO_InitStructure;
+    I2C_InitTypeDef   I2C_InitStructure;
+
+    /* --- 时钟使能 --- */
+    RCC_AHB1PeriphClockCmd(OLED_I2C_GPIO_CLK, ENABLE);
+    RCC_APB1PeriphClockCmd(OLED_I2C_CLK, ENABLE);
+
+    /* --- PB6(SCL) / PB7(SDA) 复用为 I2C1 --- */
+    GPIO_InitStructure.GPIO_Pin   = OLED_I2C_SCL_PIN | OLED_I2C_SDA_PIN;
+    GPIO_InitStructure.GPIO_Mode  = GPIO_Mode_AF;
+    GPIO_InitStructure.GPIO_OType = GPIO_OType_OD;
+    GPIO_InitStructure.GPIO_PuPd  = GPIO_PuPd_UP;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+    GPIO_Init(OLED_I2C_GPIO_PORT, &GPIO_InitStructure);
+
+    GPIO_PinAFConfig(OLED_I2C_GPIO_PORT, GPIO_PinSource6, GPIO_AF_I2C1);
+    GPIO_PinAFConfig(OLED_I2C_GPIO_PORT, GPIO_PinSource7, GPIO_AF_I2C1);
+
+    /* --- I2C1: 标准模式 100kHz --- */
+    I2C_InitStructure.I2C_Mode                = I2C_Mode_I2C;
+    I2C_InitStructure.I2C_DutyCycle           = I2C_DutyCycle_2;
+    I2C_InitStructure.I2C_OwnAddress1         = 0x00;
+    I2C_InitStructure.I2C_Ack                 = I2C_Ack_Enable;
+    I2C_InitStructure.I2C_AcknowledgedAddress = I2C_AcknowledgedAddress_7bit;
+    I2C_InitStructure.I2C_ClockSpeed          = 100000;
+    I2C_Init(OLED_I2C, &I2C_InitStructure);
+
+    I2C_Cmd(OLED_I2C, ENABLE);
+
+    /* --- SSD1306 初始化命令序列 --- */
+    OLED_WriteCmd(0xAE); /* Display OFF */
+
+    OLED_WriteCmd(0xD5); OLED_WriteCmd(0x80); /* 振荡频率 */
+    OLED_WriteCmd(0xA8); OLED_WriteCmd(0x3F); /* MUX 比率 = 64 */
+    OLED_WriteCmd(0xD3); OLED_WriteCmd(0x00); /* 显示偏移 = 0 */
+    OLED_WriteCmd(0x40);                       /* 起始行 = 0 */
+    OLED_WriteCmd(0x8D); OLED_WriteCmd(0x14); /* 电荷泵使能 */
+    OLED_WriteCmd(0x20); OLED_WriteCmd(0x00); /* 水平寻址模式 */
+    OLED_WriteCmd(0xA1);                       /* 段重映射 (左右翻转) */
+    OLED_WriteCmd(0xC8);                       /* COM 扫描方向 (上下翻转) */
+    OLED_WriteCmd(0xDA); OLED_WriteCmd(0x12); /* COM 引脚硬件配置 */
+    OLED_WriteCmd(0x81); OLED_WriteCmd(0xCF); /* 对比度 */
+    OLED_WriteCmd(0xD9); OLED_WriteCmd(0xF1); /* 预充电周期 */
+    OLED_WriteCmd(0xDB); OLED_WriteCmd(0x40); /* VCOMH 取消选择电平 */
+    OLED_WriteCmd(0xA4);                       /* 正常显示 (非全亮) */
+    OLED_WriteCmd(0xA6);                       /* 正常显示 (非反色) */
+
+    OLED_WriteCmd(0xAF); /* Display ON */
+
+    OLED_Clear();
 }
+
+/* ==================== 基础绘图 ==================== */
 
 void OLED_Clear(void)
 {
-    /* TODO: 清屏 */
+    for (uint8_t page = 0; page < OLED_PAGES; page++)
+    {
+        OLED_WriteCmd(0xB0 | page);     /* 设置页地址 */
+        OLED_WriteCmd(0x00);            /* 列低 4 位 */
+        OLED_WriteCmd(0x10);            /* 列高 4 位 */
+        for (uint16_t col = 0; col < OLED_WIDTH; col++)
+        {
+            /* 按 16 字节一批写入，提速 */
+            static const uint8_t zero16[16] = {0};
+            OLED_WriteData(zero16, 16);
+            col += 15;
+        }
+    }
 }
 
+/**
+  * @brief  设置光标 (page: 0~7, column: 0~127)
+  */
+static void OLED_SetCursor(uint8_t page, uint8_t col)
+{
+    OLED_WriteCmd(0xB0 | (page & 0x07));
+    OLED_WriteCmd(0x00 | (col & 0x0F));
+    OLED_WriteCmd(0x10 | ((col >> 4) & 0x0F));
+}
+
+/* ==================== 6x8 ASCII 字库 (0x20~0x7E) ==================== */
+
+/*
+ * 每个字符 6 列 × 8 行，共 6 字节，按列存储(左→右)
+ * 最后一列固定为 0x00 作为字符间距
+ */
+static const uint8_t Font6x8[95][6] = {
+    {0x00,0x00,0x00,0x00,0x00,0x00}, /* ' ' 0x20 */
+    {0x00,0x00,0x5F,0x00,0x00,0x00}, /* '!' */
+    {0x00,0x07,0x00,0x07,0x00,0x00}, /* '"' */
+    {0x14,0x7F,0x14,0x7F,0x14,0x00}, /* '#' */
+    {0x24,0x2A,0x7F,0x2A,0x12,0x00}, /* '$' */
+    {0x23,0x13,0x08,0x64,0x62,0x00}, /* '%' */
+    {0x36,0x49,0x55,0x22,0x50,0x00}, /* '&' */
+    {0x00,0x05,0x03,0x00,0x00,0x00}, /* ''' */
+    {0x00,0x1C,0x22,0x41,0x00,0x00}, /* '(' */
+    {0x00,0x41,0x22,0x1C,0x00,0x00}, /* ')' */
+    {0x08,0x2A,0x1C,0x2A,0x08,0x00}, /* '*' */
+    {0x08,0x08,0x3E,0x08,0x08,0x00}, /* '+' */
+    {0x00,0x50,0x30,0x00,0x00,0x00}, /* ',' */
+    {0x08,0x08,0x08,0x08,0x08,0x00}, /* '-' */
+    {0x00,0x60,0x60,0x00,0x00,0x00}, /* '.' */
+    {0x20,0x10,0x08,0x04,0x02,0x00}, /* '/' */
+
+    {0x3E,0x51,0x49,0x45,0x3E,0x00}, /* '0' 0x30 */
+    {0x00,0x42,0x7F,0x40,0x00,0x00}, /* '1' */
+    {0x42,0x61,0x51,0x49,0x46,0x00}, /* '2' */
+    {0x21,0x41,0x45,0x4B,0x31,0x00}, /* '3' */
+    {0x18,0x14,0x12,0x7F,0x10,0x00}, /* '4' */
+    {0x27,0x45,0x45,0x45,0x39,0x00}, /* '5' */
+    {0x3C,0x4A,0x49,0x49,0x30,0x00}, /* '6' */
+    {0x01,0x71,0x09,0x05,0x03,0x00}, /* '7' */
+    {0x36,0x49,0x49,0x49,0x36,0x00}, /* '8' */
+    {0x06,0x49,0x49,0x29,0x1E,0x00}, /* '9' */
+    {0x00,0x36,0x36,0x00,0x00,0x00}, /* ':' 0x3A */
+    {0x00,0x56,0x36,0x00,0x00,0x00}, /* ';' */
+    {0x00,0x08,0x14,0x22,0x41,0x00}, /* '<' */
+    {0x14,0x14,0x14,0x14,0x14,0x00}, /* '=' */
+    {0x41,0x22,0x14,0x08,0x00,0x00}, /* '>' */
+    {0x02,0x01,0x51,0x09,0x06,0x00}, /* '?' */
+    {0x32,0x49,0x79,0x41,0x3E,0x00}, /* '@' */
+
+    {0x7E,0x11,0x11,0x11,0x7E,0x00}, /* 'A' 0x41 */
+    {0x7F,0x49,0x49,0x49,0x36,0x00}, /* 'B' */
+    {0x3E,0x41,0x41,0x41,0x22,0x00}, /* 'C' */
+    {0x7F,0x41,0x41,0x22,0x1C,0x00}, /* 'D' */
+    {0x7F,0x49,0x49,0x49,0x41,0x00}, /* 'E' */
+    {0x7F,0x09,0x09,0x01,0x01,0x00}, /* 'F' */
+    {0x3E,0x41,0x41,0x51,0x32,0x00}, /* 'G' */
+    {0x7F,0x08,0x08,0x08,0x7F,0x00}, /* 'H' */
+    {0x00,0x41,0x7F,0x41,0x00,0x00}, /* 'I' */
+    {0x20,0x40,0x41,0x3F,0x01,0x00}, /* 'J' */
+    {0x7F,0x08,0x14,0x22,0x41,0x00}, /* 'K' */
+    {0x7F,0x40,0x40,0x40,0x40,0x00}, /* 'L' */
+    {0x7F,0x02,0x04,0x02,0x7F,0x00}, /* 'M' */
+    {0x7F,0x04,0x08,0x10,0x7F,0x00}, /* 'N' */
+    {0x3E,0x41,0x41,0x41,0x3E,0x00}, /* 'O' */
+    {0x7F,0x09,0x09,0x09,0x06,0x00}, /* 'P' */
+    {0x3E,0x41,0x51,0x21,0x5E,0x00}, /* 'Q' */
+    {0x7F,0x09,0x19,0x29,0x46,0x00}, /* 'R' */
+    {0x46,0x49,0x49,0x49,0x31,0x00}, /* 'S' */
+    {0x01,0x01,0x7F,0x01,0x01,0x00}, /* 'T' */
+    {0x3F,0x40,0x40,0x40,0x3F,0x00}, /* 'U' */
+    {0x1F,0x20,0x40,0x20,0x1F,0x00}, /* 'V' */
+    {0x7F,0x20,0x18,0x20,0x7F,0x00}, /* 'W' */
+    {0x63,0x14,0x08,0x14,0x63,0x00}, /* 'X' */
+    {0x03,0x04,0x78,0x04,0x03,0x00}, /* 'Y' */
+    {0x61,0x51,0x49,0x45,0x43,0x00}, /* 'Z' 0x5A */
+    {0x00,0x00,0x7F,0x41,0x41,0x00}, /* '[' */
+    {0x02,0x04,0x08,0x10,0x20,0x00}, /* '\' */
+    {0x41,0x41,0x7F,0x00,0x00,0x00}, /* ']' */
+    {0x04,0x02,0x01,0x02,0x04,0x00}, /* '^' */
+    {0x40,0x40,0x40,0x40,0x40,0x00}, /* '_' */
+
+    {0x00,0x01,0x02,0x04,0x00,0x00}, /* '`' 0x60 */
+    {0x20,0x54,0x54,0x54,0x78,0x00}, /* 'a' */
+    {0x7F,0x48,0x44,0x44,0x38,0x00}, /* 'b' */
+    {0x38,0x44,0x44,0x44,0x20,0x00}, /* 'c' */
+    {0x38,0x44,0x44,0x48,0x7F,0x00}, /* 'd' */
+    {0x38,0x54,0x54,0x54,0x18,0x00}, /* 'e' */
+    {0x08,0x7E,0x09,0x01,0x02,0x00}, /* 'f' */
+    {0x08,0x14,0x54,0x54,0x3C,0x00}, /* 'g' */
+    {0x7F,0x08,0x04,0x04,0x78,0x00}, /* 'h' */
+    {0x00,0x44,0x7D,0x40,0x00,0x00}, /* 'i' */
+    {0x20,0x40,0x44,0x3D,0x00,0x00}, /* 'j' */
+    {0x00,0x7F,0x10,0x28,0x44,0x00}, /* 'k' */
+    {0x00,0x41,0x7F,0x40,0x00,0x00}, /* 'l' */
+    {0x7C,0x04,0x18,0x04,0x78,0x00}, /* 'm' */
+    {0x7C,0x08,0x04,0x04,0x78,0x00}, /* 'n' */
+    {0x38,0x44,0x44,0x44,0x38,0x00}, /* 'o' */
+    {0x7C,0x14,0x14,0x14,0x08,0x00}, /* 'p' */
+    {0x08,0x14,0x14,0x18,0x7C,0x00}, /* 'q' */
+    {0x7C,0x08,0x04,0x04,0x08,0x00}, /* 'r' */
+    {0x48,0x54,0x54,0x54,0x20,0x00}, /* 's' */
+    {0x04,0x3F,0x44,0x40,0x20,0x00}, /* 't' */
+    {0x3C,0x40,0x40,0x20,0x7C,0x00}, /* 'u' */
+    {0x1C,0x20,0x40,0x20,0x1C,0x00}, /* 'v' */
+    {0x3C,0x40,0x30,0x40,0x3C,0x00}, /* 'w' */
+    {0x44,0x28,0x10,0x28,0x44,0x00}, /* 'x' */
+    {0x0C,0x50,0x50,0x50,0x3C,0x00}, /* 'y' */
+    {0x44,0x64,0x54,0x4C,0x44,0x00}, /* 'z' 0x7A */
+    {0x00,0x08,0x36,0x41,0x00,0x00}, /* '{' */
+    {0x00,0x00,0x7F,0x00,0x00,0x00}, /* '|' */
+    {0x00,0x41,0x36,0x08,0x00,0x00}, /* '}' */
+    {0x08,0x04,0x0C,0x10,0x0C,0x00}, /* '~' 0x7E */
+};
+
+/* ==================== 字符串 / 数字显示 ==================== */
+
+/**
+  * @brief  在指定位置显示字符串
+  * @param  page: 行号 0~7
+  * @param  col:  列号 0~127 (6px 一个字符, 超出自动换行)
+  * @param  str:  ASCII 字符串
+  */
+void OLED_ShowString(uint8_t page, uint8_t col, const char *str)
+{
+    if (page >= OLED_PAGES) return;
+
+    OLED_SetCursor(page, col);
+
+    while (*str)
+    {
+        uint8_t idx = (uint8_t)*str - 0x20;
+        if (idx < 95)
+        {
+            OLED_WriteData(Font6x8[idx], 6);
+            col += 6;
+        }
+        str++;
+        if (col + 6 > OLED_WIDTH) break;
+    }
+}
+
+/**
+  * @brief  显示浮点数
+  */
+void OLED_ShowFloat(uint8_t page, uint8_t col, float val, uint8_t decimals)
+{
+    char buf[16];
+    uint8_t pos = 0;
+
+    if (val < 0) { buf[pos++] = '-'; val = -val; }
+
+    /* 整数部分 */
+    int32_t ipart = (int32_t)val;
+    float    frac  = val - (float)ipart;
+
+    if (ipart == 0)
+    {
+        buf[pos++] = '0';
+    }
+    else
+    {
+        uint8_t digits = 0;
+        int32_t tmp = ipart;
+        while (tmp) { digits++; tmp /= 10; }
+        for (uint8_t i = 0; i < digits; i++)
+        {
+            buf[pos + digits - 1 - i] = '0' + (ipart % 10);
+            ipart /= 10;
+        }
+        pos += digits;
+    }
+
+    /* 小数点 */
+    buf[pos++] = '.';
+
+    /* 小数部分 */
+    for (uint8_t i = 0; i < decimals; i++)
+    {
+        frac *= 10.0f;
+        uint8_t digit = (uint8_t)frac;
+        buf[pos++] = '0' + digit;
+        frac -= (float)digit;
+    }
+
+    buf[pos] = '\0';
+    OLED_ShowString(page, col, buf);
+}
+
+/* ==================== 大号数字 (8x16, 专用于报警) ==================== */
+
+/* 每个大号数字 8 列 × 16 行 → 占 2 个 page, 每 page 8 字节 → 共 16 字节 */
+static const uint8_t BigNum[][16] = {
+    {0x3E,0x7F,0x41,0x41,0x41,0x7F,0x3E,0x00,  /* '0' top */
+     0x3E,0x7F,0x41,0x41,0x41,0x7F,0x3E,0x00}, /* '0' bot */
+    {0x00,0x00,0x42,0x7F,0x7F,0x40,0x00,0x00,  /* '1' */
+     0x00,0x00,0x42,0x7F,0x7F,0x40,0x00,0x00},
+    {0x42,0x63,0x71,0x59,0x4D,0x47,0x42,0x00,
+     0x42,0x63,0x71,0x59,0x4D,0x47,0x42,0x00},
+    {0x22,0x63,0x49,0x49,0x49,0x7F,0x36,0x00,
+     0x22,0x63,0x49,0x49,0x49,0x7F,0x36,0x00},
+    {0x18,0x1C,0x16,0x12,0x7F,0x7F,0x10,0x00,
+     0x18,0x1C,0x16,0x12,0x7F,0x7F,0x10,0x00},
+    {0x27,0x67,0x45,0x45,0x45,0x7D,0x39,0x00,
+     0x27,0x67,0x45,0x45,0x45,0x7D,0x39,0x00},
+    {0x3C,0x7E,0x4B,0x49,0x49,0x79,0x30,0x00,
+     0x3C,0x7E,0x4B,0x49,0x49,0x79,0x30,0x00},
+    {0x03,0x03,0x71,0x79,0x0D,0x07,0x03,0x00,
+     0x03,0x03,0x71,0x79,0x0D,0x07,0x03,0x00},
+    {0x36,0x7F,0x49,0x49,0x49,0x7F,0x36,0x00,
+     0x36,0x7F,0x49,0x49,0x49,0x7F,0x36,0x00},
+    {0x06,0x4F,0x49,0x49,0x69,0x3F,0x1E,0x00,
+     0x06,0x4F,0x49,0x49,0x69,0x3F,0x1E,0x00},
+};
+
+static void OLED_ShowBigChar(uint8_t page, uint8_t col, char c)
+{
+    if (c < '0' || c > '9') return;
+    uint8_t idx = c - '0';
+    OLED_SetCursor(page, col);
+    OLED_WriteData(&BigNum[idx][0], 8);   /* 上半 */
+    OLED_SetCursor(page + 1, col);
+    OLED_WriteData(&BigNum[idx][8], 8);   /* 下半 */
+}
+
+/* ==================== 三态显示界面 ==================== */
+
+/**
+  * @brief  正常巡检界面
+  *         Line0: "BLACK BOX v1.0"
+  *         Line2: "T:25.3C H:55.0%"
+  *         Line4: "Smoke: 1024"
+  *         Line6: ">> NORMAL MODE <<"
+  */
 void OLED_ShowNormal(void)
 {
-    /* TODO: 显示大字体的温度、湿度、烟雾浓度进度条 */
+    char buf[22];
+
+    OLED_Clear();
+
+    OLED_ShowString(0, 0, "=== BLACK  BOX ===");
+
+    /* Line 2: 温度 + 湿度 */
+    OLED_ShowString(2, 0, "T:");
+    OLED_ShowFloat(2, 12, g_current_temp, 1);
+    OLED_ShowString(2, 60, "C");
+
+    OLED_ShowString(2, 72, "H:");
+    OLED_ShowFloat(2, 84, g_current_humi, 1);
+    OLED_ShowString(2, 124, "%");
+
+    /* Line 4: 烟雾 ADC */
+    OLED_ShowString(4, 0, "Smoke:");
+    OLED_ShowFloat(4, 42, (float)g_current_smoke, 0);
+
+    /* Line 6: 状态提示 */
+    OLED_ShowString(6, 0, ">> NORMAL MODE <<");
 }
 
+/**
+  * @brief  报警界面
+  *         大号 "DANGER" + 触发数据
+  */
 void OLED_ShowAlarm(void)
 {
-    /* TODO: 全屏闪烁 "DANGER! 正在记录..." */
+    OLED_Clear();
+
+    /* 大字 D A N G E R 横跨屏幕 */
+    /* D */ OLED_ShowBigChar(2, 0,  '0'); /* 用大数字占位演示 */
+    /* ! */
+    OLED_ShowString(0, 10, "! DANGER !");
+
+    /* Line 4-5: 当前触发值 */
+    OLED_ShowString(4, 0, "T:");
+    OLED_ShowFloat(4, 12, g_current_temp, 1);
+    OLED_ShowString(4, 60, "C");
+
+    OLED_ShowString(5, 0, "H:");
+    OLED_ShowFloat(5, 12, g_current_humi, 1);
+    OLED_ShowString(5, 60, "%");
+
+    OLED_ShowString(5, 72, "S:");
+    OLED_ShowFloat(5, 84, (float)g_current_smoke, 0);
+
+    OLED_ShowString(7, 0, "** RECORDING **");
 }
 
+/**
+  * @brief  回放界面: 显示历史事件
+  */
 void OLED_ShowReplay(void)
 {
-    /* TODO:
-     * 1. 从 SPI Flash 读取 g_replay_index 对应事件
-     * 2. 排版显示时间戳、温度、湿度、烟雾值
-     * 3. 提示 "旋转翻页 / 按下退出"
-     */
     BlackBoxEvent_t evt;
-    if (BlackBox_ReadEvent(g_replay_index, &evt) == 0)
+
+    OLED_Clear();
+
+    if (BlackBox_ReadEvent(g_replay_index, &evt) != 0)
     {
-        /* 显示 evt 各项数据 */
+        OLED_ShowString(3, 10, "NO EVENTS");
+        OLED_ShowString(6, 0,  "Press to exit");
+        return;
     }
+
+    OLED_ShowString(0, 0, "-- REPLAY MODE --");
+
+    /* 序号 + 时间戳 */
+    OLED_ShowString(1, 0, "#");
+    OLED_ShowFloat(1, 6, (float)g_replay_index, 0);
+    OLED_ShowString(1, 24, "T=");
+    OLED_ShowFloat(1, 42, (float)evt.timestamp, 0);
+    OLED_ShowString(1, 84, "s");
+
+    /* 触发源 */
+    OLED_ShowString(2, 0, "Src:");
+    OLED_ShowFloat(2, 30, (float)evt.trigger_src, 0);
+
+    /* 温湿度 */
+    OLED_ShowString(3, 0, "Temp:");
+    OLED_ShowFloat(3, 36, evt.temp, 1);
+    OLED_ShowString(3, 84, "C");
+
+    OLED_ShowString(4, 0, "Humi:");
+    OLED_ShowFloat(4, 36, evt.humi, 1);
+    OLED_ShowString(4, 84, "%");
+
+    /* 烟雾 */
+    OLED_ShowString(5, 0, "Smoke:");
+    OLED_ShowFloat(5, 42, (float)evt.smoke_val, 0);
+
+    /* 蜂鸣器状态 */
+    OLED_ShowString(6, 0, "Buz:");
+    OLED_ShowString(6, 30, evt.buzzer_status ? "ON " : "OFF");
+
+    OLED_ShowString(7, 0, "Turn>next Press>quit");
 }
 
 void OLED_ShowEvent(uint32_t index)

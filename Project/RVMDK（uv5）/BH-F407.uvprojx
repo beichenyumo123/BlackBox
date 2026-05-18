@@ -361,7 +361,7 @@
             <wLevel>0</wLevel>
             <uThumb>0</uThumb>
             <uSurpInc>0</uSurpInc>
-            <uC99>0</uC99>
+            <uC99>1</uC99>
             <useXO>0</useXO>
             <v6Lang>0</v6Lang>
             <v6LangP>0</v6LangP>
@@ -781,6 +781,126 @@
               <FileName>stm32f4xx_it.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\User\stm32f4xx_it.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_spi_flash.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\w25q64\bsp_spi_flash.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_usart_dma.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\usart\bsp_usart_dma.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_delay.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\tim\bsp_delay.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_basic_tim.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\tim\bsp_basic_tim.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_sensor.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\sensor\bsp_sensor.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_buzzer.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\sensor\bsp_buzzer.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_oled.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\oled\bsp_oled.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_led.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\led\bsp_led.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_key.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\key\bsp_key.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_iwdg.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\iwdg\bsp_iwdg.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_ec11.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\ec11\bsp_ec11.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_blackbox.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\core\bsp_blackbox.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_blackbox.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\core\bsp_blackbox.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_ec11.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\ec11\bsp_ec11.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_iwdg.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\iwdg\bsp_iwdg.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_key.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\key\bsp_key.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_led.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\led\bsp_led.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_oled.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\oled\bsp_oled.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_buzzer.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\sensor\bsp_buzzer.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_sensor.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\sensor\bsp_sensor.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_basic_tim.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\tim\bsp_basic_tim.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_delay.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\tim\bsp_delay.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_usart_dma.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\usart\bsp_usart_dma.h</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_spi_flash.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\..\User\w25q64\bsp_spi_flash.h</FilePath>
             </File>
           </Files>
         </Group>

@@ -4,19 +4,32 @@
 #include "stm32f4xx.h"
 #include "core/bsp_blackbox.h"
 
-/* OLED 引脚定义 —— 请根据实际 I2C 硬件修改 */
+/* ========== 硬件引脚: I2C1, PB6=SCL, PB7=SDA ========== */
 #define OLED_I2C               I2C1
 #define OLED_I2C_CLK           RCC_APB1Periph_I2C1
 
+#define OLED_I2C_SCL_PIN       GPIO_Pin_6
+#define OLED_I2C_SDA_PIN       GPIO_Pin_7
+#define OLED_I2C_GPIO_PORT     GPIOB
+#define OLED_I2C_GPIO_CLK      RCC_AHB1Periph_GPIOB
+
+/* SSD1306 I2C 地址: 0x3C 左移 1 位 = 0x78 */
+#define OLED_ADDR              0x78
+
+/* 屏幕尺寸 */
+#define OLED_WIDTH             128
+#define OLED_HEIGHT            64
+#define OLED_PAGES             8
+
 void OLED_Init(void);
 void OLED_Clear(void);
+void OLED_ShowString(uint8_t page, uint8_t col, const char *str);
+void OLED_ShowFloat(uint8_t page, uint8_t col, float val, uint8_t decimals);
 
-/* 三种状态对应的显示函数 */
-void OLED_ShowNormal(void);   /* 实时温湿度 + 烟雾浓度 */
-void OLED_ShowAlarm(void);    /* 报警画面：DANGER! 闪烁 */
-void OLED_ShowReplay(void);   /* 回放历史记录 */
-
-/* 回放时显示指定索引的事件 */
+/* 三种状态显示 */
+void OLED_ShowNormal(void);
+void OLED_ShowAlarm(void);
+void OLED_ShowReplay(void);
 void OLED_ShowEvent(uint32_t index);
 
 #endif /* __BSP_OLED_H */
