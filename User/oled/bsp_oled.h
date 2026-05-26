@@ -13,8 +13,8 @@
 #define OLED_I2C_GPIO_PORT     GPIOB
 #define OLED_I2C_GPIO_CLK      RCC_AHB1Periph_GPIOB
 
-/* SSD1306 I2C 地址: 0x3C 左移 1 位 = 0x78 */
-#define OLED_ADDR              0x78
+/* SSD1306 I2C 地址: 0x3D 左移 1 位 = 0x7A (部分白屏模块用 0x7A) */
+#define OLED_ADDR              0x7A
 
 /* 屏幕尺寸 */
 #define OLED_WIDTH             128
