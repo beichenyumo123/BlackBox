@@ -23,6 +23,7 @@
 
 void OLED_Init(void);
 void OLED_Clear(void);
+void OLED_ClearLine(uint8_t page);
 void OLED_ShowString(uint8_t page, uint8_t col, const char *str);
 void OLED_ShowFloat(uint8_t page, uint8_t col, float val, uint8_t decimals);
 

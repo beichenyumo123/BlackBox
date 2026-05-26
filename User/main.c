@@ -22,7 +22,7 @@
 #include "ec11/bsp_ec11.h"
 
 /* ==================== 系统时间戳 ==================== */
-static volatile uint32_t g_sys_tick = 0;
+volatile uint32_t g_sys_tick = 0;
 
 void SysTick_Handler(void)
 {
@@ -58,6 +58,8 @@ static uint8_t GetTriggerSource(void)
 int main(void)
 {
     SystemState_t prev_state;
+    uint32_t oled_last_refresh = 0;     /* OLED 刷新节流 */
+    SystemState_t oled_prev_state = STATE_NORMAL; /* 用于状态切换时立即刷屏 */
 
     bsp_all_init();
 
@@ -75,13 +77,31 @@ int main(void)
         Sensor_ReadAll();
         Check_Alarm();
 
+        /*
+         * OLED 刷新策略:
+         *   - 状态切换时立即刷新 (保证按键/报警响应即时)
+         *   - 同态内每 200ms 刷新一次 (消除肉眼可见闪烁)
+         */
+        uint8_t do_refresh = 0;
+        if (g_SystemState != oled_prev_state)
+        {
+            do_refresh = 1;
+            oled_prev_state = g_SystemState;
+            oled_last_refresh = g_sys_tick;
+        }
+        else if (g_sys_tick - oled_last_refresh >= 100)
+        {
+            do_refresh = 1;
+            oled_last_refresh = g_sys_tick;
+        }
+
         switch (g_SystemState)
         {
         /* ---------- 正常巡检 ---------- */
         case STATE_NORMAL:
             Buzzer_Off();
             LED_GREEN;
-            OLED_ShowNormal();
+            if (do_refresh) OLED_ShowNormal();
             break;
 
         /* ---------- 报警态 ---------- */
@@ -100,14 +120,14 @@ int main(void)
                 BlackBox_SaveEvent(&evt);
             }
 
-            OLED_ShowAlarm();
+            if (do_refresh) OLED_ShowAlarm();
             break;
 
         /* ---------- 回放态 ---------- */
         case STATE_REPLAY:
             Buzzer_Off();
             LED_BLUE;
-            OLED_ShowReplay();
+            if (do_refresh) OLED_ShowReplay();
             break;
 
         default:

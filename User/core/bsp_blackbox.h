@@ -25,8 +25,8 @@ typedef struct {
 } BlackBoxEvent_t;
 
 /* ==================== 系统阈值配置 ==================== */
-#define SMOKE_ALARM_THRESHOLD    2000    /* 烟雾 ADC 报警阈值 (12bit ADC: 0~4095) */
-#define TEMP_ALARM_THRESHOLD     35.0f   /* 温度报警阈值 (°C)，DHT11 量程 0~50 */
+#define SMOKE_ALARM_THRESHOLD    4000    /* 烟雾 ADC 报警阈值 (12bit ADC: 0~4095) */
+#define TEMP_ALARM_THRESHOLD     10.0f   /* 温度报警阈值 (°C)，DHT11 量程 0~50 */
 #define HUMI_ALARM_THRESHOLD     80.0f   /* 湿度报警阈值 (%RH)，DHT11 量程 20~90 */
 
 /* ==================== W25Q64 存储配置 ==================== */

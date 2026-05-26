@@ -9,6 +9,8 @@
 #include "sensor/bsp_sensor.h"
 #include "tim/bsp_delay.h"
 
+extern volatile uint32_t g_sys_tick; /* main.c 中的系统时间戳 */
+
 /* ==================== 全局变量 ==================== */
 volatile uint16_t g_adc_buf[SMOKE_ADC_SAMPLE_NUM]; /* ADC1 DMA 循环搬运目标 */
 float    g_current_temp  = 0.0f;
@@ -228,11 +230,19 @@ void Sensor_InitAll(void)
 
 void Sensor_ReadAll(void)
 {
-    if (DHT11_ReadData(&g_current_temp, &g_current_humi) != 0)
-    {
-        /* 读取失败时保持上一次的有效数据，不清零 */
-    }
+    /*
+     * 烟雾 ADC: 每轮都读 (DMA 循环搬运，零开销)
+     * DHT11: 每 2s 读一次 (单总线通信耗时 ~25ms 且关中断，
+     *         DHT11 本身采样率仅 1Hz，频繁读无意义)
+     */
     g_current_smoke = Smoke_GetValue();
+
+    static uint32_t dht11_last_tick = 0;
+    if (g_sys_tick - dht11_last_tick >= 2000)
+    {
+        DHT11_ReadData(&g_current_temp, &g_current_humi);
+        dht11_last_tick = g_sys_tick;
+    }
 }
 
 /**
