@@ -39,5 +39,6 @@ extern volatile uint16_t g_adc_buf[];
 extern float g_current_temp;
 extern float g_current_humi;
 extern uint16_t g_current_smoke;
+extern uint8_t  g_dht11_err;   /* DHT11 最近一次错误码: 0=OK, 1=无应答, 2=应答异常, 3=校验错 */
 
 #endif /* __BSP_SENSOR_H */

@@ -14,6 +14,7 @@ volatile uint16_t g_adc_buf[SMOKE_ADC_SAMPLE_NUM]; /* ADC1 DMA 循环搬运目�
 float    g_current_temp  = 0.0f;
 float    g_current_humi  = 0.0f;
 uint16_t g_current_smoke = 0;
+uint8_t  g_dht11_err     = 0;   /* DHT11 最近一次错误码 (供调试) */
 
 /* ==================== 快速 GPIO 操作宏 ==================== */
 #define DHT11_HIGH()   (DHT11_PORT->BSRRL = DHT11_PIN)
@@ -73,7 +74,7 @@ void DHT11_Init(void)
     RCC_AHB1PeriphClockCmd(DHT11_CLK, ENABLE);
     DHT11_SetOutput();
     DHT11_HIGH(); /* 总线空闲高电平 */
-    delay_ms(100); /* 等待 DHT11 上电稳定（至少 1s，这里简化） */
+    delay_ms(1500); /* DHT11 上电后需稳定 1s 以上 */
 }
 
 /* ==================== DHT11 单总线读数据 ==================== */
@@ -98,9 +99,9 @@ uint8_t DHT11_ReadData(float *temp, float *humi)
     DHT11_SetInput();
 
     /* DHT11 应答: 拉低 80us, 再拉高 80us */
-    if (DHT11_WaitLow_us(200))  { __enable_irq(); return 1; } /* 没等到 DHT11 拉低 */
-    if (DHT11_WaitHigh_us(200)) { __enable_irq(); return 1; } /* 没等到 DHT11 拉高 */
-    if (DHT11_WaitLow_us(200))  { __enable_irq(); return 1; } /* 应答结束时应该变低 */
+    if (DHT11_WaitLow_us(200))  { g_dht11_err = 1; __enable_irq(); return 1; }
+    if (DHT11_WaitHigh_us(200)) { g_dht11_err = 1; __enable_irq(); return 1; }
+    if (DHT11_WaitLow_us(200))  { g_dht11_err = 1; __enable_irq(); return 1; }
 
     /* --- 3. 读取 40bit 数据 (5 字节) --- */
 		uint8_t i = 0,j;
@@ -109,20 +110,17 @@ uint8_t DHT11_ReadData(float *temp, float *humi)
         for (j = 0; j < 8; j++)
         {
             /* 每 bit 开始: DHT11 拉低 50us */
-            if (DHT11_WaitHigh_us(200)) { __enable_irq(); return 2; }
+            if (DHT11_WaitHigh_us(200)) { g_dht11_err = 2; __enable_irq(); return 2; }
 
-            /* 延时 40us 后采样:
-             *   高电平 26~28us → bit '0' (40us 时已变低)
-             *   高电平 70us   → bit '1' (40us 时仍为高)
-             */
-            delay_us(40);
+            /* 延时 30us 后采样 (介于 26us 和 70us 之间) */
+            delay_us(30);
 
             buf[i] <<= 1;
             if (DHT11_READ())
             {
                 buf[i] |= 0x01;
                 /* 若为 '1'，需要等它变低，进入下一 bit */
-                if (DHT11_WaitLow_us(200)) { __enable_irq(); return 2; }
+                if (DHT11_WaitLow_us(200)) { g_dht11_err = 2; __enable_irq(); return 2; }
             }
         }
     }
@@ -132,6 +130,7 @@ uint8_t DHT11_ReadData(float *temp, float *humi)
     /* --- 4. 校验和 --- */
     if (buf[4] != (uint8_t)(buf[0] + buf[1] + buf[2] + buf[3]))
     {
+        g_dht11_err = 3;
         return 3;
     }
 
@@ -143,6 +142,7 @@ uint8_t DHT11_ReadData(float *temp, float *humi)
     *humi = (float)buf[0] + (float)buf[1] * 0.1f;
     *temp = (float)buf[2] + (float)buf[3] * 0.1f;
 
+    g_dht11_err = 0;
     return 0;
 }
 
@@ -228,9 +228,16 @@ void Sensor_InitAll(void)
 
 void Sensor_ReadAll(void)
 {
-    if (DHT11_ReadData(&g_current_temp, &g_current_humi) != 0)
+    /* DHT11 最高采样率 1Hz，两次读取之间至少间隔 1 秒 */
+    static uint32_t last_cyccnt = 0;
+    uint32_t now = DWT->CYCCNT;
+    uint32_t interval = (now - last_cyccnt) / (SystemCoreClock / 1000000);
+
+    if (last_cyccnt == 0 || interval >= 1000000)
     {
-        /* 读取失败时保持上一次的有效数据，不清零 */
+        last_cyccnt = now;
+        DHT11_ReadData(&g_current_temp, &g_current_humi);
+        /* 读取失败时 g_current_temp/humi 保持原值（不被修改） */
     }
     g_current_smoke = Smoke_GetValue();
 }

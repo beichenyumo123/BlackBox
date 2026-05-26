@@ -4,7 +4,10 @@
 #include "stm32f4xx.h"
 #include "core/bsp_blackbox.h"
 
-/* ============ 底层 SPI Flash 操作 ============ */
+/* ============ 内部 Flash 底层操作（替代 W25Q64） ============ */
+#define FLASH_EVENT_SECTOR       FLASH_Sector_8
+#define FLASH_EVENT_BASE_ADDR    0x08080000
+
 void SPI_Flash_Init(void);
 uint16_t SPI_Flash_ReadID(void);
 void SPI_Flash_EraseSector(uint32_t addr);

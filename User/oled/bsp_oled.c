@@ -388,6 +388,14 @@ void OLED_ShowNormal(void)
 
     /* Line 6: 状态提示 */
     OLED_ShowString(6, 0, ">> NORMAL MODE <<");
+
+    /* Line 7: 调试信息 DHT:X St:X T:XX */
+    OLED_ShowString(7, 0, "DHT:");
+    OLED_ShowFloat(7, 30, (float)g_dht11_err, 0);
+    OLED_ShowString(7, 36, " St:");
+    OLED_ShowFloat(7, 54, (float)g_SystemState, 0);
+    OLED_ShowString(7, 66, " T:");
+    OLED_ShowFloat(7, 84, g_current_temp, 0);
 }
 
 /**
